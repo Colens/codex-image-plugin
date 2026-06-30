@@ -6,7 +6,7 @@
     "name": "CobabaAi",
     "url": "https://cobabaai.com/"
   },
-  "license": "LicenseRef-CobabaAi-Proprietary",
+  "license": "MIT",
   "homepage": "https://github.com/Colens/codex-image-plugin",
   "repository": "https://github.com/Colens/codex-image-plugin",
   "keywords": [
@@ -27,8 +27,8 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "CobabaAi 生图",
-    "shortDescription": "@ 即出图，零废话",
-    "longDescription": "唯一工具 cobabaai_draw：上传参考图+描述→立刻出图。禁止先解释。垫图默认 nano-banana-2。",
+    "shortDescription": "@ 即出图，纯文生图",
+    "longDescription": "纯文生图：@ 即调用 cobabaai_draw，零废话出图。图生图/垫图暂未开放，请勿上传参考图。",
     "developerName": "CobabaAi",
     "category": "Creative",
     "brandColor": "#1A1A1A",

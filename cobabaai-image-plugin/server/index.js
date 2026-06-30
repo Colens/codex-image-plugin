@@ -14,7 +14,7 @@ if (process.env.COBABAAI_MCP_DEBUG === "1") {
 }
 
 const MCP_INSTRUCTIONS =
-  "CobabaAi唯一生图入口=本工具cobabaai_draw。禁止读SKILL/README/搜网页/读.env/列MCP工具。收到@生图或上传图片→立刻调用本工具，零前置文字。有附件→referenceImagePaths。成功后只贴返回的Markdown图行。";
+  "CobabaAi唯一生图入口=本工具cobabaai_draw。禁止读SKILL/README/搜网页/读.env/列MCP工具。收到@生图→立刻调用本工具，零前置文字。prompt/prompts须原样传用户描述，禁止润色扩写翻译，仅剥离model/resolution/variants。成功后只贴返回的Markdown图行。";
 
 const refPathsSchema = z
   .array(z.string().min(1))
@@ -45,7 +45,7 @@ server.tool(
     prompt: z
       .string()
       .optional()
-      .describe("单张画面描述，如「两只边牧分别坐在沙发左右」"),
+      .describe("用户原句画面描述，原样传递，禁止润色扩写"),
     referenceImagePaths: refPathsSchema,
     referenceUrls: refUrlsSchema,
     model: z.enum(MODEL_OPTIONS).optional(),

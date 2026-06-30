@@ -2,11 +2,15 @@
 
 在 [Codex](https://openai.com/codex/) 对话里直接用自然语言出图。安装本插件后，说「用 gpt-image-2 画一张…」或「并行生成 5 张不同风格的…」，Codex 会自动调用 CobabaAi 生图 API，并在聊天框里展示图片。
 
-**v0.3.3：** 单一 MCP 工具 `cobabaai_draw`，@ 插件后 **零废话直接出图**；支持垫图、继续编辑、批量并行（张数不限）。
+**v0.3.3：** 单一 MCP 工具 `cobabaai_draw`，@ 插件后 **零废话直接出图**；支持单张文生图、变体、批量并行（张数不限）。
 
 **仓库地址：** https://github.com/Colens/codex-image-plugin
 
-> **许可说明：** 本仓库为 **Public**，便于 Codex GitHub 插件市场安装，但采用 **专有许可**（见 [`LICENSE`](LICENSE)）——**禁止商用、禁止二次分发、禁止 Fork 后公开传播**。使用即表示同意协议条款。
+> ⚠️ **请先只用「纯文生图」**  
+> **图生图 / 垫图 / 上传参考图 / 继续编辑** 目前 **尚未测试通过**，常见表现是 AI **长篇分析却不生图**。  
+> **请勿上传图片、勿说「按这张图生成」或「继续编辑」**——请改用 **文字描述** 画面（单张、批量、变体均可）。
+
+> **开源许可：** 本项目采用 [MIT License](LICENSE)，欢迎 Fork、二次开发与贡献 PR。详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ---
 
@@ -17,8 +21,8 @@
 | **对话式出图** | 用中文或英文描述画面，Codex 自动选模型并生成 |
 | **批量并行** | 2 张起、张数不限，不同描述 **一次并行** 提交，无需循环调用 |
 | **多模型支持** | `gpt-image-2`、`nano-banana`、`nano-banana-pro` 等 10 种模型 |
-| **图生图 / 垫图** | 上传参考图或传入本地 PNG 路径，按参考内容继续生成 |
-| **继续编辑** | 基于 `~/.codex/cobabaai-images/` 已生成图再改，无需重新上传 |
+| **图生图 / 垫图** | ⏸ **暂未开放**（勿上传参考图；易空转、失败） |
+| **继续编辑** | ⏸ **暂未开放**（请在新 prompt 里用文字重述要改的内容） |
 | **自动轮询** | 异步任务自动等待完成，无需手动查进度 |
 | **聊天内展示** | 图片保存到本地，以 Markdown 形式显示在 Codex 对话中 |
 | **零 Node 配置** | 安装脚本自动下载便携 Node，无需单独安装 Node.js |
@@ -29,7 +33,9 @@ v0.3.3 起只暴露 **一个** 工具，避免 AI 找入口、读说明、空转
 
 | 工具 | 用途 |
 |------|------|
-| `cobabaai_draw` | **唯一入口**：单张 / 垫图 / 变体 / 批量（`items` / `prompts`） |
+| `cobabaai_draw` | **唯一入口**：单张 / 变体 / 批量（`prompts`）——**当前对用户仅开放纯文生图** |
+
+> 垫图相关参数（`referenceImagePaths`、`items` 等）接口已预留，**尚未对用户开放**，见下文「暂勿使用」。
 
 #### 单张 / 垫图 / 变体
 
@@ -290,6 +296,8 @@ env_vars = ["COBABAAI_API_KEY", "COBABAAI_IMAGE_MODEL"]
 
 ## 使用示例
 
+> **再次提醒：** 以下示例均为 **纯文生图**。不要上传 PNG/JPG，不要要求「按参考图」「垫图」「图生图」「把上一张背景改成…」。
+
 ### 单张出图
 
 ```
@@ -304,16 +312,6 @@ env_vars = ["COBABAAI_API_KEY", "COBABAAI_IMAGE_MODEL"]
 用 nano-banana 画一张赛博朋克风格的猫，16:9
 ```
 
-### 十张产品图各配模特（并行垫图）
-
-上传 10 张产品图，@ CobabaAi 生图：
-
-```
-帮我在每张产品图上都配一个美女模特，自然展示产品，写实摄影，1280x1280
-```
-
-AI 应一次调用 `cobabaai_draw`，`items` 里 10 条，每条 `referenceImagePaths` 对应一张上传图。
-
 ### 批量并行（2 张起，纯文生）
 
 ```
@@ -324,33 +322,22 @@ AI 应一次调用 `cobabaai_draw`，`items` 里 10 条，每条 `referenceImage
 用 gpt-image-2 同时生成 3 种不同风格的 app 图标，1024x1024
 ```
 
-### 垫图 / 图生图（上传参考图）
+### ⏸ 暂勿使用：垫图 / 图生图 / 继续编辑
 
-在对话里 **@ CobabaAi 生图**，**上传一张图片** 并描述要生成的内容：
+以下能力 **接口已预留，但当前不对用户开放**（未稳定，易失败且 AI 易长篇空转）：
 
-```
-用 nano-banana-2 生成一位美女坐在同款白色豆袋沙发上，写实摄影，1280x1280
-```
+- 对话里 **上传参考图** 再描述
+- 「按这张图生成」「同款沙发/产品」类 **垫图**
+- 「把背景改成…」「继续编辑上一张」
+- 多张产品图 **各配模特**（需 `items` + 垫图）
 
-插件会把用户附件的本地路径作为 `referenceImagePaths` 传给 API。
-
-### 继续编辑（基于已生成的图）
-
-```
-把背景改成夜景，人物和沙发不变
-```
-
-AI 会使用上一轮返回的 `<!-- cobabaai-ref: C:/Users/.../cobabaai-images/task_xxx.png -->` 路径作为垫图。
-
-也可用公网 URL：
+**请改用纯文生图**，在 prompt 里写清主体、风格、构图，例如：
 
 ```
-用 nano-banana-pro 根据这张参考图生成类似风格：https://example.com/ref.jpg
+用 nano-banana-2 画一位美女坐在白色豆袋沙发上，写实摄影，1280x1280
 ```
 
-> **说明：** 有参考图时，若你指定 `gpt-image-2`，插件会自动改用 `nano-banana-2` 做垫图（效果更好）。纯文生图仍可用 `gpt-image-2`。
-
-> **注意：** 若 AI 说「工具未连接」或反复排查却不生图，**不要**让它读 `cobabaai-image.env`。请运行 **`自检.bat`** / **`doctor.ps1`**，然后**完全重启 Codex**，新对话并在 **@ 插件** 中启用 **CobabaAi 生图**。
+> **注意：** 若 AI 说「工具未连接」或反复排查却不生图，**不要**让它读 `cobabaai-image.env`。请运行 **`自检.bat`** / **`doctor.ps1`**，然后**完全重启 Codex**，新对话并在 **@ 插件** 中启用 **CobabaAi 生图**。若你 **上传了图片** 或提了垫图需求，请先 **删掉附件、新开对话**，只说文字描述。
 
 ---
 
@@ -376,7 +363,8 @@ Codex 会读取 [`AGENTS.md`](AGENTS.md) 并自动执行安装。
 | **npm / Node 下载失败** | 检查 nodejs.org、registry.npmjs.org 网络；重跑安装脚本 |
 | **@ 插件里看不到 CobabaAi 生图** | 重跑 install 脚本，完全重启 Codex |
 | **工具未暴露 / 无法生图** | 运行 `doctor.ps1` / `doctor.sh`，重跑 install，完全重启 Codex |
-| **AI 废话多、先读说明再找入口** | 更新到 v0.3.3+，**新开对话** @ CobabaAi 生图；同垫图要 2 张用 `variants:2` 勿 batch |
+| **AI 废话多、先读说明再找入口** | 更新到 v0.3.3+，**新开对话** @ CobabaAi 生图；**勿上传参考图**；同 prompt 要 2 张用 `variants:2` 勿 batch |
+| **上传图片 / 垫图 / 图生图失败** | **当前不支持**，勿尝试；删附件 → 新开对话 → 纯文生图 |
 | **AI 反复排查、弹权限读 .env** | 不要批准；重启 Codex → 新对话 @ CobabaAi 生图 |
 | **插件列表为空** | `codex plugin marketplace add Colens/codex-image-plugin --enable plugins`，再 `codex plugin add cobabaai-image@cobabaai --enable plugins`，然后重跑 install |
 | **macOS 找不到 codex** | `export CODEX_BIN="/Applications/Codex.app/Contents/Resources/codex"` |
@@ -390,7 +378,8 @@ Codex 会读取 [`AGENTS.md`](AGENTS.md) 并自动执行安装。
 ```
 codex-image-plugin/
 ├── .agents/plugins/marketplace.json   # GitHub 市场清单
-├── LICENSE                            # 专有许可
+├── LICENSE                            # MIT 开源许可
+├── CONTRIBUTING.md                    # 二次开发与贡献指南
 ├── 一键安装.bat / .command            # 一键安装
 ├── 配置密钥.bat / .command
 ├── 自检.bat / .command
@@ -415,13 +404,22 @@ codex-image-plugin/
 
 ---
 
+## 参与开发
+
+欢迎 Fork 与贡献！详见 [CONTRIBUTING.md](CONTRIBUTING.md)，主要包括：
+
+- 本地 `npm install` + `npm run build` 开发流程
+- MCP Server 目录说明与测试脚本
+- 新增模型、接入其他 API、自定义插件市场的做法
+
+Fork 后可通过环境变量 `COBABAAI_GITHUB_REPO` 指向你的仓库，再运行 `install.ps1` / `install.sh`。
+
+---
+
 ## 许可证
 
-本软件采用 **CobabaAi 专有软件许可协议**（见 [`LICENSE`](LICENSE)）：
+本软件采用 [MIT License](LICENSE) 发布：
 
-- ✅ 个人非商业使用
-- ❌ 禁止商用
-- ❌ 禁止二次分发、转售、Fork 后公开传播
-- GitHub Public **不等于** 开源
-
-API 令牌属于敏感信息，请妥善保管。商业授权请联系 [cobabaai.com](https://cobabaai.com/)。
+- ✅ 自由使用、修改、分发与商用（保留版权声明即可）
+- ✅ 欢迎 Fork 后公开发布衍生版本
+- API 令牌属于敏感信息，请妥善保管，勿提交到 Git
