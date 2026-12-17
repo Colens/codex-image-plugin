@@ -1,148 +1,34 @@
 # 参与开发
 
-感谢你对 CobabaAi 生图 Codex 插件的关注！本项目采用 [MIT License](LICENSE)，欢迎 Fork、二次开发与提交 Pull Request。
+项目采用 [MIT 许可证](LICENSE)。欢迎提交问题与改进。请勿在问题、日志、截图和提交中包含 API 密钥、私人图片或签名下载链接。
 
-## 你可以做什么
+## 离线开发
 
-- Fork 本仓库并修改后公开发布（保留版权声明即可）
-- 接入自有的生图 API（修改 `cobabaai-client.js` 与 `model-config.js`）
-- 扩展 MCP 工具、Skill、安装脚本
-- 向原仓库提交 Bug 修复与功能改进
-
-> **说明：** 插件代码开源；调用 [CobabaAi API](https://cobabaai.com/) 仍需自行申请 API 密钥并按其服务条款计费。Fork 后可改用 `COBABAAI_BASE_URL` 指向其他兼容端点。
-
-## 环境准备
-
-| 项目 | 要求 |
-|------|------|
-| Node.js | ≥ 18（开发机可自装；用户侧仍由安装脚本提供便携 Node） |
-| Codex Desktop | 用于端到端验证 |
-| Git | 克隆与提交 |
-
-```powershell
-# Windows
-git clone https://github.com/Colens/codex-image-plugin.git
-cd codex-image-plugin
-cd cobabaai-image-plugin
-npm install
-npm run build
-```
-
-```bash
-# macOS / Linux
-git clone https://github.com/Colens/codex-image-plugin.git
-cd codex-image-plugin/cobabaai-image-plugin
-npm install
-npm run build
-```
-
-## 目录结构（插件核心）
-
-```
-cobabaai-image-plugin/
-├── server/
-│   ├── index.js              # MCP Server 入口，注册 cobabaai_draw
-│   ├── draw-handler.js       # 单张 / 变体 / 批量调度
-│   ├── cobabaai-client.js    # API 调用、轮询、错误处理
-│   ├── model-config.js       # 模型列表与请求体构建
-│   ├── batch-normalize.js    # 批量参数规范化
-│   ├── resolve-reference-images.js
-│   ├── save-image.js         # 本地 PNG 保存
-│   └── result-format.js      # 返回 Markdown 格式
-├── skills/image-gen/SKILL.md # Codex Skill（AI 行为约束）
-└── .codex-plugin/plugin.json # 插件元数据
-```
-
-## 本地开发与安装
-
-### 方式 A：安装脚本（推荐，与用户使用路径一致）
-
-在仓库根目录运行安装脚本，会将插件部署到 `~/.codex/marketplaces/cobabaai/`：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-powershell -ExecutionPolicy Bypass -File .\configure-key.ps1
-```
-
-Fork 后若使用自己的 GitHub 仓库作为插件市场，可设置：
-
-```powershell
-$env:COBABAAI_GITHUB_REPO = "你的用户名/你的仓库名"
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
-
-### 方式 B：直接运行 MCP Server
+使用 Node.js 22 及以上版本。在仓库根目录运行以下命令。
 
 ```bash
 cd cobabaai-image-plugin
-export COBABAAI_API_KEY=sk-你的密钥   # Windows: set COBABAAI_API_KEY=...
-node server/index.js
-```
-
-可选环境变量：
-
-| 变量 | 说明 |
-|------|------|
-| `COBABAAI_API_KEY` | API 密钥（必填） |
-| `COBABAAI_BASE_URL` | API 基址，默认 `https://api.cobabaai.com` |
-| `COBABAAI_IMAGE_MODEL` | 默认模型 |
-| `COBABAAI_MCP_DEBUG=1` | 启动时在 stderr 输出调试信息 |
-
-## 运行测试
-
-语法检查（CI 友好）：
-
-```bash
-cd cobabaai-image-plugin
+npm ci --ignore-scripts --include=optional
 npm run build
+npm test
 ```
 
-单元 / 集成脚本（部分需有效 API 密钥）：
+测试用插件自带的 PNG 模拟接口，检查 stdio 工具、图片内容、批量部分失败、路径编码和画廊消息。无需真实令牌。安装回归使用独立的临时 `CODEX_HOME`，运行根目录的 `install.ps1` 或 `bash ./install.sh`，不加密钥弹窗选项，再运行自检。不要把系统的真实配置复制到测试目录。
 
-```bash
-# MCP 工具列表（无需真实密钥，占位即可）
-node scripts/test-mcp-tools-list.js
+## 工具约定
 
-# 批量参数规范化
-node scripts/test-batch-normalize.js
+`cobabaai_draw` 接受一个 `prompt` 或 2～12 条 `prompts`。单张可以加 `variants`、`model`、`resolution`、`aspectRatio`。编辑时只允许指定一个 `sourceId` 或 `sourcePath`，不接受旧的任意参考图数组和外链。输入经过真实格式检查及重新编码。保持单一工具，批量按原序返回。
 
-# 参考图路径解析
-node scripts/test-resolve-reference.js
+| 模块 | 职责 |
+| --- | --- |
+| `scripts/install.mjs` | 部署运行时、安装锁定依赖、注册本地市场、验证安装 |
+| `server/index.js` | 工具参数和 MCP Apps 元数据 |
+| `server/draw-handler.js` | 并发上限、超时、逐项错误及返回内容 |
+| `server/model-config.js`、`server/cobabaai-client.js` | 模型和接口参数、轮询与下载 |
+| `server/resolve-reference-images.js`、`server/save-image.js` | 原图选择、格式验证、预览和本机保存 |
+| `server/gallery.js`、`server/gallery.html` | 内联预览资源和每次调用的 UI |
+| `skills/image-gen/SKILL.md` | 对话中的工具选择与结果展示 |
 
-# 端到端生图（需有效 COBABAAI_API_KEY）
-node ../scripts/test-generate-e2e.js
-```
+本地密钥文件优先于旧版环境变量。不要把令牌写入启动命令、插件清单、测试数据或系统配置。修改接口时请保持离线测试独立。需要真实请求时必须事先确认计费和图片上传授权。
 
-自检脚本（部署后验证）：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\doctor.ps1
-```
-
-## 提交 Pull Request
-
-1. 从 `main` 拉新分支，命名如 `fix/xxx` 或 `feat/xxx`
-2. 修改后运行 `npm run build`，相关脚本测试通过
-3. 提交信息简明说明「为什么改」
-4. 打开 PR 并描述变更与测试方式
-
-## 常见二次开发场景
-
-### 新增模型
-
-编辑 [`cobabaai-image-plugin/server/model-config.js`](cobabaai-image-plugin/server/model-config.js)，在 `MODEL_OPTIONS` 与相关映射中加入新模型 ID。
-
-### 接入其他 API
-
-1. 修改 `cobabaai-client.js` 中的请求与轮询逻辑
-2. 按需调整 `model-config.js` 的 `buildRequestBody` / `getEndpoint`
-3. 设置 `COBABAAI_BASE_URL` 指向新端点
-
-### 修改 AI 行为（Skill）
-
-编辑 [`cobabaai-image-plugin/skills/image-gen/SKILL.md`](cobabaai-image-plugin/skills/image-gen/SKILL.md) 与 `server/index.js` 中的 `MCP_INSTRUCTIONS`，保持两者语义一致。
-
-## 问题反馈
-
-- Bug 与功能建议：在 [GitHub Issues](https://github.com/Colens/codex-image-plugin/issues) 提交
-- API 与账号问题：联系 [cobabaai.com](https://cobabaai.com/)
+发布前核对 package.json、package-lock.json、插件清单、MCP 服务的版本，检查干净目录安装、重复安装及真实 Codex 服务发现。Windows 和 macOS 依赖不同平台的 sharp 二进制，请保留锁文件的可选依赖。

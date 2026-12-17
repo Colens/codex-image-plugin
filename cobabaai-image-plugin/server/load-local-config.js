@@ -1,52 +1,24 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-function codexHome() {
-  return process.env.CODEX_HOME?.trim() || join(homedir(), ".codex");
-}
-
 export function localConfigPath() {
-  return join(codexHome(), "cobabaai-image.env");
+  return join(process.env.CODEX_HOME?.trim() || join(homedir(), ".codex"), "cobabaai-image.env");
 }
 
-function parseEnvLine(line) {
-  const trimmed = line.trim();
-  if (!trimmed || trimmed.startsWith("#")) {
-    return null;
-  }
-
-  const eq = trimmed.indexOf("=");
-  if (eq <= 0) {
-    return null;
-  }
-
-  const key = trimmed.slice(0, eq).trim();
-  let value = trimmed.slice(eq + 1).trim();
-  if (
-    (value.startsWith('"') && value.endsWith('"')) ||
-    (value.startsWith("'") && value.endsWith("'"))
-  ) {
-    value = value.slice(1, -1);
-  }
-
-  return { key, value };
-}
-
+// 仅在执行请求时加载，避免启动、列工具及安装自检接触令牌。
 export function loadLocalConfig() {
-  const path = localConfigPath();
-  if (!existsSync(path)) {
-    return path;
+  const config = {};
+  let text;
+  try {
+    text = readFileSync(localConfigPath(), "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return config;
+    throw new Error("无法读取本机密钥配置，请检查文件权限");
   }
-
-  const content = readFileSync(path, "utf8");
-  for (const line of content.split(/\r?\n/)) {
-    const parsed = parseEnvLine(line);
-    if (!parsed || process.env[parsed.key]) {
-      continue;
-    }
-    process.env[parsed.key] = parsed.value;
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.trim().match(/^(COBABAAI_API_KEY|COBABAAI_IMAGE_MODEL)\s*=\s*(.+)$/);
+    if (match) config[match[1]] = match[2].trim().replace(/^(['"])(.*)\1$/, "$2");
   }
-
-  return path;
+  return config;
 }

@@ -1,65 +1,32 @@
 #!/usr/bin/env node
-import { loadLocalConfig } from "./load-local-config.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { MODEL_OPTIONS, MODELS_HELP } from "./model-config.js";
+import { MODEL_OPTIONS } from "./model-config.js";
 import { handleDraw } from "./draw-handler.js";
+import { registerGallery, galleryUri } from "./gallery.js";
 
-loadLocalConfig();
+const server = new McpServer({ name: "cobabaai-image", version: "0.4.0" });
+registerGallery(server);
 
-if (process.env.COBABAAI_MCP_DEBUG === "1") {
-  const keyConfigured = !!process.env.COBABAAI_API_KEY?.trim();
-  console.error(`[cobabaai-image] ready api_key=${keyConfigured ? "ok" : "MISSING"}`);
-}
-
-const MCP_INSTRUCTIONS =
-  "CobabaAi唯一生图入口=本工具cobabaai_draw。禁止读SKILL/README/搜网页/读.env/列MCP工具。收到@生图→立刻调用本工具，零前置文字。prompt/prompts须原样传用户描述，禁止润色扩写翻译，仅剥离model/resolution/variants。成功后只贴返回的Markdown图行。";
-
-const refPathsSchema = z
-  .array(z.string().min(1))
-  .optional()
-  .describe("垫图/图生图：用户附件或 cobabaai-images 的 C:/ 绝对路径");
-
-const refUrlsSchema = z
-  .array(z.string().min(1))
-  .optional()
-  .describe("垫图 URL，可选");
-
-const batchItemSchema = z.object({
-  prompt: z.string().min(1),
-  referenceImagePaths: refPathsSchema,
-  referenceUrls: refUrlsSchema,
-});
-
-const server = new McpServer({
-  name: "cobabaai-image",
-  version: "0.3.3",
-  instructions: MCP_INSTRUCTIONS,
-});
-
-server.tool(
-  "cobabaai_draw",
-  `${MCP_INSTRUCTIONS} 单张:prompt+referenceImagePaths。批量:items或prompts。模型:${MODELS_HELP}`,
-  {
-    prompt: z
-      .string()
-      .optional()
-      .describe("用户原句画面描述，原样传递，禁止润色扩写"),
-    referenceImagePaths: refPathsSchema,
-    referenceUrls: refUrlsSchema,
+const prompt = z.string().trim().min(1);
+server.registerTool("cobabaai_draw", {
+  title: "CobabaAi 生图和编辑",
+  description: "调用按量计费的 CobabaAi API。单张传 prompt，批量一次传 prompts。只有用户明确要求编辑时才传原图，会上传该图。修改本对话的作品用 sourceId，用户明确指定的本机图片用 sourcePath。保留画面描述原意。回复中原样输出 Markdown 图片行及失败信息。",
+  inputSchema: z.object({
+    prompt: prompt.optional(),
+    prompts: z.array(z.string().trim().min(1)).min(2).max(12).optional(),
     model: z.enum(MODEL_OPTIONS).optional(),
-    resolution: z.string().optional(),
-    aspectRatio: z.string().optional(),
+    resolution: z.string().trim().min(1).optional(),
+    aspectRatio: z.string().trim().min(1).optional(),
     variants: z.number().int().min(1).max(4).optional(),
-    items: z.array(batchItemSchema).min(2).optional(),
-    prompts: z.array(z.string().min(1)).min(2).optional(),
+    sourceId: z.string().min(1).optional().describe("本对话中待编辑图片的完整文件名 cbb-…，含扩展名"),
+    sourcePath: z.string().min(1).optional().describe("用户明确选择或上传的本机图片绝对路径，勿自行搜索或猜测"),
+  }).strict(),
+  _meta: {
+    ui: { resourceUri: galleryUri },
+    "openai/ui": { preferredModelDisplayMode: "inline" },
   },
-  async (args) => {
-    const text = await handleDraw(args);
-    return { content: [{ type: "text", text }] };
-  },
-);
+}, async (args, { signal }) => handleDraw(args, signal));
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
+await server.connect(new StdioServerTransport());

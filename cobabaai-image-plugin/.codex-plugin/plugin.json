@@ -1,7 +1,7 @@
 {
   "name": "cobabaai-image",
-  "version": "0.3.3",
-  "description": "零废话：唯一工具 cobabaai_draw，@ 即出图。",
+  "version": "0.4.0",
+  "description": "在对话中生成、预览和编辑图片，原图保存在本机。",
   "author": {
     "name": "CobabaAi",
     "url": "https://cobabaai.com/"
@@ -27,8 +27,8 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "CobabaAi 生图",
-    "shortDescription": "@ 即出图，纯文生图",
-    "longDescription": "纯文生图：@ 即调用 cobabaai_draw，零废话出图。图生图/垫图暂未开放，请勿上传参考图。",
+    "shortDescription": "对话生图、批量预览和图片编辑",
+    "longDescription": "用自然语言生成图片，按序号选图继续修改，也可以指定本机图片。编辑将所选图片发送到 CobabaAi，结果另存为新文件。需要 CobabaAi API 密钥。",
     "developerName": "CobabaAi",
     "category": "Creative",
     "brandColor": "#1A1A1A",

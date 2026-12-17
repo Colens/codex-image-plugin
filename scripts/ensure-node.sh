@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO_ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-NODE_VERSION="${NODE_VERSION:-20.18.0}"
+NODE_VERSION="24.18.0"
 TARGET_DIR="${REPO_ROOT}/packages/node"
 NODE_BIN="${TARGET_DIR}/bin/node"
 
@@ -27,6 +27,8 @@ TAR_NAME="node-v${NODE_VERSION}-darwin-${NODE_ARCH}.tar.gz"
 URL="https://nodejs.org/dist/v${NODE_VERSION}/${TAR_NAME}"
 
 curl -fsSL "${URL}" -o "${TMP_ROOT}/${TAR_NAME}"
+curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" -o "${TMP_ROOT}/SHASUMS256.txt"
+(cd "$TMP_ROOT" && awk -v file="$TAR_NAME" '$2 == file' SHASUMS256.txt | shasum -a 256 -c -)
 tar -xzf "${TMP_ROOT}/${TAR_NAME}" -C "${TMP_ROOT}"
 EXTRACTED="${TMP_ROOT}/node-v${NODE_VERSION}-darwin-${NODE_ARCH}"
 [[ -d "${EXTRACTED}" ]] || { echo "Unexpected archive layout" >&2; exit 1; }

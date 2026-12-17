@@ -1,74 +1,48 @@
 ﻿$ErrorActionPreference = 'Stop'
-
-$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-. (Join-Path $ScriptDir 'scripts\init-console.ps1')
-
-$CodexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
-$EnvFilePath = Join-Path $CodexHome 'cobabaai-image.env'
-
-function Write-Utf8NoBom($path, $content) {
-    $dir = Split-Path -Parent $path
-    if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
-    [System.IO.File]::WriteAllText($path, $content, [System.Text.UTF8Encoding]::new($false))
-}
-
-function Read-KeyFromEnvFile($path) {
-    if (-not (Test-Path $path)) { return $null }
-    foreach ($line in Get-Content $path -Encoding UTF8) {
-        $trimmed = $line.Trim()
-        if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
-        if ($trimmed -match '^COBABAAI_API_KEY\s*=\s*(.+)$') {
-            $value = $Matches[1].Trim().Trim('"').Trim("'")
-            if ($value) { return $value }
-        }
+. (Join-Path $PSScriptRoot 'scripts\init-console.ps1')
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+[Windows.Forms.Application]::EnableVisualStyles()
+$dialog = New-Object Windows.Forms.Form
+$dialog.Text = 'CobabaAi 生图 · 本机密钥配置'
+$dialog.ClientSize = New-Object Drawing.Size(480, 168)
+$dialog.StartPosition = 'CenterScreen'
+$dialog.FormBorderStyle = 'FixedDialog'
+$dialog.MaximizeBox = $false
+$dialog.TopMost = $true
+$help = New-Object Windows.Forms.Label
+$help.Text = '粘贴从 cobabaai.com 控制台获取的 API 密钥，仅保存到本机。'
+$help.SetBounds(18,18,448,25)
+$inputBox = New-Object Windows.Forms.TextBox
+$inputBox.UseSystemPasswordChar = $true
+$inputBox.SetBounds(18,52,442,28)
+$ok = New-Object Windows.Forms.Button
+$ok.Text = '保存'
+$ok.SetBounds(258,107,96,32)
+$ok.DialogResult = 'OK'
+$cancel = New-Object Windows.Forms.Button
+$cancel.Text = '稍后配置'
+$cancel.SetBounds(364,107,96,32)
+$cancel.DialogResult = 'Cancel'
+$dialog.AcceptButton = $ok
+$dialog.CancelButton = $cancel
+$dialog.Controls.AddRange(@($help, $inputBox, $ok, $cancel))
+try {
+    if ($dialog.ShowDialog() -ne 'OK') { Write-Host '已跳过密钥配置。'; return }
+    $key = $inputBox.Text.Trim()
+    if ($key -notmatch '^sk-\S+$') { throw '无效的密钥格式，请重新运行配置密钥程序。' }
+    $homePath = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+    New-Item -ItemType Directory -Force -Path $homePath | Out-Null
+    $path = Join-Path $homePath 'cobabaai-image.env'
+    $settings = @()
+    if (Test-Path -LiteralPath $path) {
+        $settings = @(Get-Content -LiteralPath $path -Encoding UTF8 | Where-Object { $_ -notmatch '^\s*COBABAAI_API_KEY\s*=' })
     }
-    return $null
+    $settings += "COBABAAI_API_KEY=$key"
+    [System.IO.File]::WriteAllLines($path, [string[]]$settings, [System.Text.UTF8Encoding]::new($false))
+    Write-Host '密钥已保存在本机。'
+} finally {
+    $inputBox.Clear()
+    $dialog.Dispose()
+    $key = $null
 }
-
-Write-Host ''
-Write-Host '  CobabaAi 生图 - API 密钥配置' -ForegroundColor Cyan
-Write-Host ''
-
-$existingKey = Read-KeyFromEnvFile $EnvFilePath
-if (-not $existingKey) {
-    $existingKey = [Environment]::GetEnvironmentVariable('COBABAAI_API_KEY', 'User')
-}
-if (-not $existingKey) {
-    $existingKey = $env:COBABAAI_API_KEY
-}
-
-if ($existingKey) {
-    $masked = if ($existingKey.Length -gt 8) {
-        $existingKey.Substring(0, 4) + '****' + $existingKey.Substring($existingKey.Length - 4)
-    } else {
-        '****'
-    }
-    Write-Host "  当前已配置: $masked" -ForegroundColor Gray
-    Write-Host ''
-}
-
-Write-Host '  从 cobabaai.com 控制台复制 sk- 开头的密钥' -ForegroundColor Gray
-$inputKey = Read-Host '  粘贴 API 密钥（留空取消）'
-if (-not $inputKey -or -not $inputKey.Trim()) {
-    Write-Host '  已取消。' -ForegroundColor Yellow
-    exit 0
-}
-
-$inputKey = $inputKey.Trim()
-$envContent = @"
-# CobabaAi 生图插件配置
-# 获取密钥: https://cobabaai.com/
-COBABAAI_API_KEY=$inputKey
-# 可选，默认 gpt-image-2
-# COBABAAI_IMAGE_MODEL=gpt-image-2
-"@
-
-Write-Utf8NoBom $EnvFilePath $envContent
-[Environment]::SetEnvironmentVariable('COBABAAI_API_KEY', $inputKey, 'User')
-$env:COBABAAI_API_KEY = $inputKey
-Write-Host ''
-Write-Host "  已保存到: $EnvFilePath" -ForegroundColor Green
-Write-Host '  已同步到 Windows 用户环境变量 COBABAAI_API_KEY' -ForegroundColor Green
-Write-Host '  请重启 Codex 或新开对话后生效。' -ForegroundColor Gray
-Write-Host ''
-exit 0

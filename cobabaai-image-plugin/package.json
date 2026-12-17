@@ -1,18 +1,20 @@
 {
   "name": "cobabaai-image-plugin",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "license": "MIT",
   "type": "module",
   "description": "CobabaAi 生图 Codex Plugin MCP Server",
   "scripts": {
     "start": "node server/index.js",
-    "build": "node --check server/index.js && node --check server/draw-handler.js && node --check server/batch-images.js && node --check server/batch-normalize.js && node --check server/resolve-reference-images.js && node --check server/result-format.js"
+    "build": "node --check server/index.js && node scripts/test-mcp-tools-list.js",
+    "test": "node --test scripts/test-mcp-image-response.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
+    "sharp": "0.34.5",
     "zod": "^3.24.2"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   }
 }

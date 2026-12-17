@@ -1,294 +1,90 @@
-import {
-  DEFAULT_BASE_URL,
-  buildRequestBody,
-  getEndpoint,
-  normalizeModel,
-  pickModelWithReferences,
-  supportsImageSize,
-  MODEL_OPTIONS,
-} from "./model-config.js";
-import { loadLocalConfig, localConfigPath } from "./load-local-config.js";
-import { resolveReferenceImages } from "./resolve-reference-images.js";
-import { normalizeBatchInput, resolveBatchItemReferences } from "./batch-normalize.js";
+import { setTimeout as pause } from "node:timers/promises";
+import { DEFAULT_BASE_URL, buildRequestBody, getEndpoint, pickModelWithReferences } from "./model-config.js";
+import { loadLocalConfig } from "./load-local-config.js";
+import { MAX_BYTES } from "./save-image.js";
 
-const POLL_INTERVAL_MS = 5000;
-const MAX_POLL_ATTEMPTS = 120;
-
-loadLocalConfig();
-
-export function getApiKey() {
-  const key = process.env.COBABAAI_API_KEY?.trim();
-  if (!key) {
-    throw new Error(
-      [
-        "未配置 CobabaAi API 密钥。",
-        "请任选一种方式：",
-        "1. Windows: 双击「配置密钥.bat」",
-        "2. macOS: 运行 ./configure-key.sh",
-        `3. 编辑 ${localConfigPath()}，写入 COBABAAI_API_KEY=sk-你的密钥`,
-      ].join("\n"),
-    );
-  }
-  return key;
+export function safeError(error) {
+  if (error?.name === "AbortError" || error?.name === "TimeoutError") return "请求超时或已取消，重试前请核对任务状态";
+  return String(error?.message || "请求失败")
+    .replace(/sk-[^\s"'，]+/gi, "[已隐藏]")
+    .replace(/(?:https?:\/\/|data:image\/)[^\s]+/gi, "[链接已隐藏]")
+    .replace(/[\r\n<>\[\]]/g, " ").slice(0, 240);
 }
 
-export function getBaseUrl() {
-  return (process.env.COBABAAI_BASE_URL || DEFAULT_BASE_URL).replace(/\/$/, "");
-}
-
-async function parseApiError(res) {
-  try {
-    const data = await res.json();
-    return (
-      data?.msg ||
-      data?.error?.message ||
-      data?.message ||
-      `请求失败 (${res.status})`
-    );
-  } catch {
-    return `请求失败 (${res.status})`;
-  }
-}
-
-async function postJson(url, body) {
+async function postJson(url, body, signal, key) {
   const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getApiKey()}`,
-    },
+    method: "POST", redirect: "error",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify(body),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)]),
   });
-
-  if (!res.ok) {
-    throw new Error(await parseApiError(res));
+  const data = await res.json().catch(() => null);
+  if (data?.code === -22) throw new Error("生图任务超时");
+  if (!res.ok || data?.code !== 0) {
+    throw new Error(data?.msg || data?.error?.message || data?.message || `请求失败 (HTTP ${res.status})`);
   }
-
-  const data = await res.json();
-  if (data.code !== 0) {
-    throw new Error(data.msg || "CobabaAi 生图请求失败");
-  }
-
-  return data;
-}
-
-function extractImageUrl(data) {
-  const urls = extractAllImageUrls(data);
-  return urls[0] ?? "";
+  return data.data;
 }
 
 export function extractAllImageUrls(data) {
-  if (data?.results?.length > 0) {
-    return data.results.map((item) => item?.url).filter(Boolean);
-  }
-  if (typeof data?.url === "string" && data.url) {
-    return [data.url];
-  }
-  return [];
-}
-
-function mimeFromUrl(url) {
-  const lower = url.split("?")[0].toLowerCase();
-  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-  if (lower.endsWith(".webp")) return "image/webp";
-  if (lower.endsWith(".gif")) return "image/gif";
-  return "image/png";
-}
-
-/** 下载 CDN 图片为 MCP 可内嵌的 base64（Codex 无法直接加载外链 Markdown 图） */
-export async function fetchImageContent(imageUrl, { retries = 6, delayMs = 2000 } = {}) {
-  let lastError;
-  for (let attempt = 0; attempt < retries; attempt += 1) {
-    if (attempt > 0) {
-      await new Promise((resolve) => setTimeout(resolve, delayMs * attempt));
-    }
-    try {
-      const res = await fetch(imageUrl, {
-        headers: { "User-Agent": "cobabaai-image-plugin/0.2.2" },
-        signal: AbortSignal.timeout(120_000),
-      });
-      if (!res.ok) {
-        throw new Error(`下载图片失败 (${res.status})`);
-      }
-      const mimeType =
-        res.headers.get("content-type")?.split(";")[0]?.trim() ||
-        mimeFromUrl(imageUrl);
-      const buffer = Buffer.from(await res.arrayBuffer());
-      if (buffer.length === 0) {
-        throw new Error("下载的图片为空");
-      }
-      return {
-        mimeType,
-        data: buffer.toString("base64"),
-        bytes: buffer.length,
-        buffer,
-      };
-    } catch (error) {
-      lastError = error;
-      console.error(
-        `[cobabaai-image] fetch attempt ${attempt + 1}/${retries} failed:`,
-        error.message,
-      );
-    }
-  }
-  throw lastError ?? new Error("下载图片失败");
-}
-
-export async function pollImageTask(taskId) {
-  const baseUrl = getBaseUrl();
-
-  for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt += 1) {
-    const result = await postJson(`${baseUrl}/v1/draw/result`, { id: taskId });
-
-    if (result.code === -22) {
-      throw new Error("生图任务超时");
-    }
-
-    const data = result.data;
-
-    if (data.status === "running") {
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-      continue;
-    }
-
-    if (data.status === "succeeded") {
-      const imageUrls = extractAllImageUrls(data);
-      if (imageUrls.length === 0) {
-        throw new Error("任务成功但未返回图片 URL");
-      }
-      return {
-        taskId,
-        status: data.status,
-        progress: data.progress ?? 100,
-        imageUrl: imageUrls[0],
-        imageUrls,
-      };
-    }
-
-    if (data.status === "failed") {
-      throw new Error(data.error || data.failure_reason || "生图失败");
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-  }
-
-  throw new Error("轮询超时，请稍后重试");
+  const urls = Array.isArray(data?.results) ? data.results.map(r => r?.url).filter(Boolean) : [];
+  return urls.length ? urls : data?.url ? [data.url] : [];
 }
 
 export async function generateImage({
-  prompt,
-  model,
-  aspectRatio,
-  resolution,
-  variants,
-  referenceUrls,
-  referenceImagePaths,
-  referenceImages: preResolvedImages,
-  imageSize,
+  prompt, model, aspectRatio, resolution, variants,
+  referenceImages = [], signal = AbortSignal.timeout(540_000),
 }) {
-  const referenceImages =
-    preResolvedImages ??
-    resolveReferenceImages({
-      referenceImagePaths,
-      referenceUrls,
-    });
-  const normalizedModel = pickModelWithReferences(
-    model || process.env.COBABAAI_IMAGE_MODEL,
+  const config = loadLocalConfig();
+  const key = config.COBABAAI_API_KEY || process.env.COBABAAI_API_KEY?.trim();
+  if (!key) throw new Error("未配置 CobabaAi 密钥，请运行本机的配置密钥程序，勿在聊天中发送密钥");
+  const base = (process.env.COBABAAI_BASE_URL || DEFAULT_BASE_URL).replace(/\/$/, "");
+  const selected = pickModelWithReferences(
+    model || (referenceImages.length ? undefined : config.COBABAAI_IMAGE_MODEL || process.env.COBABAAI_IMAGE_MODEL),
     referenceImages.length > 0,
   );
-  const baseUrl = getBaseUrl();
-  const endpoint = getEndpoint(baseUrl, normalizedModel);
-  const body = buildRequestBody({
-    prompt,
-    model: normalizedModel,
-    aspectRatio,
-    resolution,
-    variants,
-    referenceImages,
-    imageSize,
-  });
-
-  const submit = await postJson(endpoint, body);
-  const taskId = submit.data?.id;
-  if (!taskId) {
-    throw new Error("未返回任务 ID");
+  const body = buildRequestBody({ prompt, model: selected, aspectRatio, resolution, variants, referenceImages });
+  const task = await postJson(getEndpoint(base, selected), body, signal, key);
+  if (!task?.id) throw new Error("未返回任务 ID");
+  for (;;) {
+    const data = await postJson(`${base}/v1/draw/result`, { id: task.id }, signal, key);
+    if (data?.status === "succeeded") {
+      const imageUrls = extractAllImageUrls(data);
+      if (!imageUrls.length) throw new Error("任务未返回图片地址");
+      return { taskId: task.id, imageUrls };
+    }
+    if (data?.status === "failed") throw new Error(data.error?.message || data.error || data.failure_reason || "生图失败");
+    await pause(5000, undefined, { signal });
   }
-
-  const result = await pollImageTask(taskId);
-  return {
-    ...result,
-    model: normalizedModel,
-    prompt,
-    aspectRatio: body.aspectRatio,
-    resolution: resolution || aspectRatio || body.aspectRatio,
-    imageUrls: result.imageUrls ?? [result.imageUrl],
-  };
 }
 
-/** 多 prompt 并行生图；items 模式每条可独立垫图，prompts 模式共用垫图 */
-export async function generateImagesBatch({
-  items,
-  prompts,
-  model,
-  aspectRatio,
-  resolution,
-  referenceUrls,
-  referenceImagePaths,
-}) {
-  const entries = normalizeBatchInput({
-    items,
-    prompts,
-    referenceImagePaths,
-    referenceUrls,
-  });
-
-  const sharedReferenceImages = resolveReferenceImages({
-    referenceImagePaths,
-    referenceUrls,
-  });
-
-  return Promise.all(
-    entries.map(async (entry) => {
-      const { index } = entry;
-      const prompt = entry.prompt;
-      if (!prompt) {
-        return {
-          index,
-          ok: false,
-          prompt: "",
-          error: `第 ${index + 1} 条 prompt 为空`,
-        };
+export async function fetchImageContent(url, { signal = AbortSignal.timeout(120_000) } = {}) {
+  if (new URL(url).protocol !== "https:") throw new Error("图片地址必须使用 HTTPS");
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    const res = await fetch(url, {
+      redirect: "error",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+    });
+    if (!res.ok) {
+      await res.body?.cancel();
+      if (attempt >= 3 || ![404, 429, 500, 502, 503, 504].includes(res.status)) {
+        throw new Error(`下载图片失败 (HTTP ${res.status})`);
       }
-
-      try {
-        const referenceImages = resolveBatchItemReferences(
-          entry,
-          sharedReferenceImages,
-        );
-        const result = await generateImage({
-          prompt,
-          model,
-          aspectRatio,
-          resolution,
-          referenceImages:
-            referenceImages.length > 0 ? referenceImages : undefined,
-        });
-        return { index, ok: true, prompt, ...result };
-      } catch (error) {
-        return {
-          index,
-          ok: false,
-          prompt,
-          error: error instanceof Error ? error.message : String(error),
-        };
-      }
-    }),
-  );
-}
-
-export function listSupportedModels() {
-  return MODEL_OPTIONS.map((model) => ({
-    model,
-    supportsImageSize: supportsImageSize(model),
-  }));
+      await pause(1500 * (attempt + 1), undefined, { signal });
+      continue;
+    }
+    if (!res.body || Number(res.headers.get("content-length")) > MAX_BYTES) {
+      await res.body?.cancel();
+      throw new Error("图片为空或超过 20 MiB");
+    }
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of res.body) {
+      total += chunk.byteLength;
+      if (total > MAX_BYTES) throw new Error("图片超过 20 MiB");
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks, total);
+  }
 }

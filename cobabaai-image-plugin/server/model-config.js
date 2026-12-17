@@ -2,7 +2,6 @@ export const DEFAULT_BASE_URL = "https://api.cobabaai.com";
 
 export const MODEL_OPTIONS = [
   "gpt-image-2",
-  "nano-banana-fast",
   "nano-banana",
   "nano-banana-pro",
   "nano-banana-pro-vt",
@@ -15,7 +14,6 @@ export const MODEL_OPTIONS = [
 ];
 
 const NANO_BANANA_MODELS = new Set([
-  "nano-banana-fast",
   "nano-banana",
   "nano-banana-pro",
   "nano-banana-pro-vt",
@@ -33,16 +31,9 @@ export function normalizeModel(model) {
   return MODEL_OPTIONS.includes(value) ? value : "gpt-image-2";
 }
 
-/** 有参考图时优先 nano-banana 系（gpt-image-2 垫图能力弱） */
+/** 编辑默认使用 nano-banana-2，保留用户明确选择的模型。 */
 export function pickModelWithReferences(model, hasReferences) {
-  const normalized = normalizeModel(model || process.env.COBABAAI_IMAGE_MODEL);
-  if (!hasReferences) {
-    return normalized;
-  }
-  if (normalized === "gpt-image-2") {
-    return "nano-banana-2";
-  }
-  return normalized;
+  return hasReferences && !model ? "nano-banana-2" : normalizeModel(model);
 }
 
 export function getEndpoint(baseUrl, model) {
@@ -72,13 +63,11 @@ export function buildRequestBody({
   aspectRatio = "auto",
   resolution,
   variants = 1,
-  referenceUrls = [],
   referenceImages = [],
   imageSize,
   webHook = "-1",
 }) {
   const normalizedModel = normalizeModel(model);
-  const refs = referenceImages.length > 0 ? referenceImages : referenceUrls;
   const size = resolveSize({
     resolution,
     aspectRatio,
@@ -88,7 +77,7 @@ export function buildRequestBody({
     prompt,
     variants,
     model: normalizedModel,
-    images: refs,
+    images: referenceImages,
     webHook,
     aspectRatio: size.aspectRatio,
   };
