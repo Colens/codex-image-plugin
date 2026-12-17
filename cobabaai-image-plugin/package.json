@@ -1,6 +1,6 @@
 {
   "name": "cobabaai-image-plugin",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "license": "MIT",
   "type": "module",
   "description": "CobabaAi 生图 Codex Plugin MCP Server",

@@ -22,6 +22,7 @@ const mock = `
     if (path === "/v1/api/generate") {
       const body = JSON.parse(options.body);
       if (body.replyType !== "async" || !body.prompt) throw new Error("unexpected submission");
+      if (body.model !== "gpt-image-2") throw new Error("unexpected default model");
       if (body.prompt === "edit" && !body.images[0]?.startsWith("data:image/png;base64,")) throw new Error("missing image");
       if (body.prompt === "reject") return Response.json({code:1,msg:"sk-redacted 服务拒绝"});
       const id = "id-" + tasks.size;

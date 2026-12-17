@@ -6,7 +6,7 @@ import { MODEL_OPTIONS } from "./model-config.js";
 import { handleDraw } from "./draw-handler.js";
 import { registerGallery, galleryUri } from "./gallery.js";
 
-const server = new McpServer({ name: "cobabaai-image", version: "0.4.1" });
+const server = new McpServer({ name: "cobabaai-image", version: "0.4.2" });
 registerGallery(server);
 
 const prompt = z.string().trim().min(1);

@@ -17,7 +17,9 @@ npm test
 
 ## 工具约定
 
-`cobabaai_draw` 接受一个 `prompt` 或 2～12 条 `prompts`。单张可以加 `variants`、`model`、`resolution`、`aspectRatio`。编辑时只允许指定一个 `sourceId` 或 `sourcePath`，不接受旧的任意参考图数组和外链。输入经过真实格式检查及重新编码。保持单一工具，批量按原序返回。
+`cobabaai_draw` 接受一个 `prompt` 或 2～12 条 `prompts`。单张可以加 `variants`、`model`、`resolution`、`aspectRatio`。编辑时只允许指定一个 `sourceId` 或 `sourcePath`，不接受旧的任意参考图数组和外链。输入经过真实格式检查及重新编码。默认使用 `gpt-image-2`。同一调用中的多个版本分别创建任务，批量按原序返回。
+
+生图使用 [CobabaAi 异步接口](https://cobabaai.com/docs/zh/guide/api.html) 的 `POST /v1/api/generate`，传 `replyType=async`。新旧任务响应可能直接给出任务对象，也可能包装在 `data` 内。只传 `taskId` 时仅调用 `POST /v1/api/result`，不得重新提交生成任务。不要把 HTTP 200 直接当作已出图，检查任务状态和返回的图片内容。
 
 | 模块 | 职责 |
 | --- | --- |

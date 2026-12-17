@@ -1,6 +1,6 @@
 {
   "name": "cobabaai-image",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "在对话中生成、预览和编辑图片，原图保存在本机。",
   "author": {
     "name": "CobabaAi",

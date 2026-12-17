@@ -1,5 +1,5 @@
 import { setTimeout as pause } from "node:timers/promises";
-import { DEFAULT_BASE_URL, buildRequestBody, pickModelWithReferences } from "./model-config.js";
+import { DEFAULT_BASE_URL, buildRequestBody, normalizeModel } from "./model-config.js";
 import { loadLocalConfig } from "./load-local-config.js";
 import { MAX_BYTES } from "./save-image.js";
 
@@ -53,10 +53,7 @@ export async function generateImage({
   const key = config.COBABAAI_API_KEY || process.env.COBABAAI_API_KEY?.trim();
   if (!key) throw new Error("未配置 CobabaAi 密钥，请运行本机的配置密钥程序，勿在聊天中发送密钥");
   const base = (process.env.COBABAAI_BASE_URL || DEFAULT_BASE_URL).replace(/\/$/, "");
-  const selected = pickModelWithReferences(
-    model || (referenceImages.length ? undefined : config.COBABAAI_IMAGE_MODEL || process.env.COBABAAI_IMAGE_MODEL),
-    referenceImages.length > 0,
-  );
+  const selected = normalizeModel(model || config.COBABAAI_IMAGE_MODEL || process.env.COBABAAI_IMAGE_MODEL);
   let task;
   if (!taskId) {
     const body = buildRequestBody({ prompt, model: selected, aspectRatio, resolution, referenceImages });

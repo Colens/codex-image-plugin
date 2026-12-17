@@ -19,11 +19,6 @@ export function normalizeModel(model) {
   return MODEL_OPTIONS.includes(value) ? value : "gpt-image-2";
 }
 
-/** 编辑默认使用 nano-banana-2，保留用户明确选择的模型。 */
-export function pickModelWithReferences(model, hasReferences) {
-  return hasReferences && !model ? "nano-banana-2" : normalizeModel(model);
-}
-
 export function supportsImageSize(model) {
   return [
     "nano-banana-pro",

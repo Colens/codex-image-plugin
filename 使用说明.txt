@@ -1,17 +1,20 @@
-CobabaAi 生图 0.4.0  ·  Codex Desktop
+CobabaAi 生图 0.4.2  ·  Codex Desktop
 
 一、复制下面这句话给 Codex
 
 请从 https://github.com/Colens/codex-image-plugin 的 main 下载最新代码，按照仓库 AGENTS.md 安装并自检 CobabaAi 生图插件，首次配置密钥时打开本机输入框，不要在聊天里索要密钥。
 
-在 https://cobabaai.com/ 登录后进入控制台的令牌管理，创建 API 密钥。
+登录 https://cobabaai.com/login 后打开 https://cobabaai.com/console/token ，点击「创建令牌」。
+填写名称，如 Codex 生图。按需限制额度，若启用模型白名单，请允许 gpt-image-2。
+复制完整的 sk- 令牌并妥善保存，不能使用带星号的缩略值。
 密钥只粘贴到本机弹窗里。已配置时不会重复弹窗。生图与编辑按服务商规则计费。
 
 二、开始使用
 
 在本地新对话中通过 @ 插件选择 CobabaAi 生图。如果插件列表没有刷新，请完全退出并重新打开 Codex。
 
-单张    画一只在月球上喝咖啡的猫，1280x1280
+单张    画一只在月球上喝咖啡的猫，双爪捧着蓝杯子，1024x1024
+编辑    修改刚才那张图，只把蓝色杯子改成红色，保留其他细节
 变体    同样的描述出 3 个版本
 批量    画两张海报，第一张是雨夜街道，第二张是清晨海港
 
@@ -24,4 +27,4 @@ macOS 在仓库根目录运行 bash ./install.sh --setup-key，换密钥用 bash
 
 默认原图目录为 ~/.codex/cobabaai-images/，Windows 为 %USERPROFILE%\.codex\cobabaai-images\。
 需要自检时运行 Windows 的「自检.bat」或 macOS 的 bash ./doctor.sh。
-如果生成超时，请先核对服务商任务状态，防止重复扣费。
+如果生成超时，请先核对控制台日志，防止重复扣费。已知任务 ID 时可以要求“只查询任务 ID 并下载结果，不要重新生成”。
