@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import sharp from "sharp";
+import { parseTask } from "../server/cobabaai-client.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
@@ -18,21 +19,34 @@ const mock = `
     const path = new URL(url).pathname;
     if (path === "/png") return new Response(png, { headers: {"content-type":"image/jpeg"} });
     if (path === "/bad") return new Response("<html>not an image</html>");
-    if (path === "/v1/draw/completions") {
+    if (path === "/v1/api/generate") {
       const body = JSON.parse(options.body);
+      if (body.replyType !== "async" || !body.prompt) throw new Error("unexpected submission");
+      if (body.prompt === "edit" && !body.images[0]?.startsWith("data:image/png;base64,")) throw new Error("missing image");
       if (body.prompt === "reject") return Response.json({code:1,msg:"sk-redacted 服务拒绝"});
       const id = "id-" + tasks.size;
       tasks.set(id,body);
-      return Response.json({code:0,data:{id}});
+      return Response.json({id,status:"running"});
     }
-    if (path === "/v1/draw/result") {
-      const {prompt,variants} = tasks.get(JSON.parse(options.body).id);
-      const results = Array.from({length: variants}, () => ({url:"https://mock.invalid/" + (prompt === "html" ? "bad" : "png")}));
-      return Response.json({code:0,data:{status:"succeeded",results}});
+    if (path === "/v1/api/result") {
+      const {id} = JSON.parse(options.body);
+      const {prompt} = tasks.get(id);
+      const results = [{url:"https://mock.invalid/" + (prompt === "html" ? "bad" : "png")}];
+      return Response.json({id,status:"succeeded",results});
     }
     throw new Error("unexpected offline request");
   };
 `;
+
+test("新旧任务格式、令牌错误及异常 HTTP 200", () => {
+  const running = { id:"task-1", status:"running" };
+  for (const body of [running, {code:0,data:running}, {code:200,data:running}]) {
+    assert.deepEqual(parseTask(body,200), running);
+  }
+  assert.throws(() => parseTask({error:{message:"Invalid token"}},401), /令牌无效/);
+  assert.throws(() => parseTask(null,200), /不要重复提交/);
+  assert.throws(() => parseTask({status:"failed",error:"blocked"},400), /blocked/);
+});
 
 test("stdio 工具返回原图路径、JPEG 预览、独立的批量错误和内联画廊", async t => {
   const home = mkdtempSync(join(tmpdir(), "cobabaai test #()-"));
@@ -66,6 +80,15 @@ test("stdio 工具返回原图路径、JPEG 预览、独立的批量错误和内
   assert.match(batch.content[0].text, /第 3 张失败.*图片格式无效/);
   assert.doesNotMatch(batch.content[0].text, /sk-redacted|<!--/);
   assert.equal(readdirSync(join(home, "cobabaai-images")).length, 5);
+  const resumed = await call({taskId:"id-0"});
+  assert.equal(resumed.content[1].type, "image");
+  assert.equal((await call({taskId:"id-0",prompt:"one"})).isError, true);
+  const sourceId = file.split("/").at(-1);
+  const edited = await call({prompt:"edit",sourceId});
+  assert.equal(edited.isError,false);
+  assert.ok(!edited.content[0].text.includes(sourceId));
+  assert.equal((await call({prompt:"edit",sourceId:"../file.png"})).isError,true);
+  assert.match((await call({prompt:"html"})).content[0].text, /任务 ID id-7/);
   assert.equal((await call({prompt:"html"})).isError, true);
   assert.equal((await call({prompt:"one", prompts:["a","b"]})).isError, true);
   assert.equal((await call({prompts:Array(13).fill("x")})).isError, true);
