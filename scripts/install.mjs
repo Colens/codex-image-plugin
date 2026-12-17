@@ -1,14 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const home = resolve(process.env.CODEX_HOME || join(homedir(), ".codex"));
 const market = join(home, "marketplaces", "cobabaai");
 const plugins = join(market, "plugins");
-const dest = join(plugins, "cobabaai-image");
+const manifestFile = join(market, ".agents/plugins/marketplace.json");
 const source = join(repo, "cobabaai-image-plugin");
 const codex = process.env.CODEX_BIN || "codex";
 const id = "cobabaai-image@cobabaai";
@@ -43,6 +43,8 @@ function runtime() {
 function verify() {
   const plugin = cli("list", "--marketplace", "cobabaai").installed.find(p => p.pluginId === id);
   if (!plugin?.enabled || plugin.version !== version) throw new Error("Codex 未启用目标版本的插件");
+  const dest = resolve(market, read(manifestFile).plugins.find(p => p.name === "cobabaai-image").source.path);
+  if (dirname(dest) !== plugins) throw new Error("插件目录与本机安装路径不一致");
   const config = read(join(dest, ".mcp.json")).mcpServers["cobabaai-image"];
   run(config.command, ["scripts/test-mcp-tools-list.js", "--installed"], dest);
   console.log(`[OK] ${id} v${version} installed, enabled`);
@@ -92,14 +94,25 @@ function install() {
     }
   }
   mkdirSync(plugins, { recursive: true });
-  const scratch = mkdtempSync(join(plugins, ".install-"));
-  const stage = join(scratch, "plugin");
-  const backup = join(scratch, "previous");
-  let keepBackup = false;
+  // 运行中的 Windows 进程可能锁住旧版 cwd 或 sharp 原生库。新版本独立部署，
+  // 完成预检再切换清单，不改名、终止或删除仍在运行的插件。
+  const manifest = read(join(repo, ".agents/plugins/marketplace.json"));
+  const previous = existsSync(manifestFile) ? readFileSync(manifestFile) : null;
+  const priorPath = previous && JSON.parse(previous).plugins.find(p => p.name === "cobabaai-image")?.source.path;
+  if (!conflict && registered && priorPath?.startsWith(`./plugins/cobabaai-image-${version}-`)) {
+    try {
+      verify();
+      return;
+    } catch {
+      console.log("当前安装未通过自检，正在重新部署。");
+    }
+  }
+  const dest = mkdtempSync(join(plugins, `cobabaai-image-${version}-`));
+  const next = manifestFile + ".next";
+  let published = false;
   try {
-    mkdirSync(stage);
     for (const path of [".codex-plugin", "skills", "server", "scripts", "assets", "package.json", "package-lock.json"]) {
-      cpSync(join(source, path), join(stage, path), { recursive: true });
+      cpSync(join(source, path), join(dest, path), { recursive: true });
     }
     const mcp = read(join(source, ".mcp.json"));
     const runtimeNode = runtime();
@@ -107,40 +120,30 @@ function install() {
     Object.assign(mcp.mcpServers["cobabaai-image"], {
       command: runtimeNode, cwd: dest, args: [join(dest, "server/index.js")],
     });
-    write(join(stage, ".mcp.json"), mcp);
-    installDependencies(stage);
-    run(runtimeNode, ["scripts/test-mcp-tools-list.js"], stage);
-    const manifest = read(join(repo, ".agents/plugins/marketplace.json"));
-    manifest.plugins[0].source.path = "./plugins/cobabaai-image";
-    const manifestFile = join(market, ".agents/plugins/marketplace.json");
+    write(join(dest, ".mcp.json"), mcp);
+    installDependencies(dest);
+    run(runtimeNode, ["scripts/test-mcp-tools-list.js", "--installed"], dest);
+    manifest.plugins[0].source.path = "./plugins/" + basename(dest);
     mkdirSync(dirname(manifestFile), { recursive: true });
-    if (existsSync(dest)) {
-      if (read(join(dest, ".codex-plugin/plugin.json")).name !== "cobabaai-image") {
-        throw new Error("目标目录内不是 CobabaAi 插件，已停止安装");
-      }
-      renameSync(dest, backup);
-      keepBackup = true;
-    }
+    write(next, manifest);
+    renameSync(next, manifestFile);
     try {
-      renameSync(stage, dest);
-      write(manifestFile, manifest);
       if (conflict) cli("marketplace", "remove", "cobabaai");
       cli("marketplace", "add", market);
       migrateOldConfig();
       const result = cli("add", id);
+      published = true;
       if (result.installedPath) run(runtimeNode, ["scripts/test-mcp-tools-list.js", "--installed"], result.installedPath);
       verify();
-      keepBackup = false;
     } catch (error) {
-      if (existsSync(dest)) renameSync(dest, stage);
-      if (keepBackup) {
-        renameSync(backup, dest);
-        keepBackup = false;
+      if (!published) {
+        if (previous) writeFileSync(manifestFile, previous);
+        else rmSync(manifestFile, { force: true });
       }
       throw error;
     }
   } finally {
-    if (!keepBackup) rmSync(scratch, { force: true, recursive: true });
+    if (!published) rmSync(dest, { force: true, recursive: true });
   }
 }
 
